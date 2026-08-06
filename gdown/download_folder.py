@@ -18,15 +18,27 @@ from .exceptions import DownloadError
 
 
 def _path_matches_glob(path: str, pattern: str) -> bool:
-    """Segment-wise fnmatch: '*' matches within a path segment, not across '/'."""
+    """Segment-wise fnmatch: '*' matches within a path segment, not across '/'.
+
+    A '**' segment matches zero or more whole path segments (globstar).
+    """
     path_parts = path.split("/")
     pattern_parts = pattern.split("/")
-    if len(path_parts) != len(pattern_parts):
-        return False
-    return all(
-        fnmatch.fnmatch(path_part, pattern_part)
-        for path_part, pattern_part in zip(path_parts, pattern_parts)
-    )
+
+    # dp[i][j]: pattern_parts[:i] matches path_parts[:j]
+    dp = [[False] * (len(path_parts) + 1) for _ in range(len(pattern_parts) + 1)]
+    dp[0][0] = True
+    for i, pattern_part in enumerate(pattern_parts, start=1):
+        if pattern_part == "**":
+            dp[i][0] = dp[i - 1][0]
+        for j in range(1, len(path_parts) + 1):
+            if pattern_part == "**":
+                dp[i][j] = dp[i - 1][j] or dp[i][j - 1]
+            else:
+                dp[i][j] = dp[i - 1][j - 1] and fnmatch.fnmatch(
+                    path_parts[j - 1], pattern_part
+                )
+    return dp[len(pattern_parts)][len(path_parts)]
 
 
 class _GoogleDriveFile:
@@ -117,11 +129,12 @@ def download_folder(
         If given, only download files whose path (relative to the folder
         root, as in a Listing entry, e.g. 'sub/dir/file.txt') matches this
         glob pattern. Matching is segment-wise: '*' matches within a path
-        segment and never crosses '/', and the pattern must have the same
+        segment and never crosses '/', so a plain pattern must have the same
         number of segments as the path (e.g. '*.txt' matches 'a.txt' but not
-        'sub/a.txt'; use 'sub/*.txt' for that). Directory structure is still
-        created for all subfolders regardless of match. Defaults to None
-        (download everything).
+        'sub/a.txt'; use 'sub/*.txt' for that). A '**' segment matches zero
+        or more whole path segments, so '**/*.txt' matches '.txt' files at
+        any depth. Directory structure is still created for all subfolders
+        regardless of match. Defaults to None (download everything).
 
     Returns
     -------

@@ -99,6 +99,9 @@ gdown https://drive.google.com/drive/folders/15uNXeRBIhVvZJIhL4yTw4IsStMhUaaxl -
 
 # Only download entries matching a glob (also -g'*.txt'); '*' never crosses '/'
 gdown https://drive.google.com/drive/folders/15uNXeRBIhVvZJIhL4yTw4IsStMhUaaxl --folder --glob '*.txt'
+
+# '**' matches zero or more path segments, so this matches .txt files at any depth
+gdown https://drive.google.com/drive/folders/15uNXeRBIhVvZJIhL4yTw4IsStMhUaaxl --folder --glob '**/*.txt'
 ```
 
 #### Google Docs, Sheets, Slides

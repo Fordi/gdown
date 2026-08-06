@@ -19,7 +19,7 @@ The location a file would be written to, relative to the download root. For a fo
 The probe result returned by both downloaders under `skip_download=True`: `(id, path, local_path)`. Reused for single files so the probe mode is type-distinct from the normal `str | BinaryIO` download return, making the mode self-announcing to Python callers and type-checkers.
 
 **`-g`/`--glob`**:
-Filters which folder entries `--folder` actually downloads, matched against `path`. Segment-wise: `*` matches within one path segment and never crosses `/`, and the pattern must have the same number of segments as `path` (`*.txt` matches root-level files only; `sub/*.txt` matches one level down). Folder-only; not available with `--json`, which has its own `jq`-based filtering idiom. See [ADR 0002](docs/adr/0002-glob-matches-path-segments-not-across-slash.md).
+Filters which folder entries `--folder` actually downloads, matched against `path`. Segment-wise: `*` matches within one path segment and never crosses `/`, so a plain pattern needs the same number of segments as `path` (`*.txt` matches root-level files only; `sub/*.txt` matches one level down). A `**` segment matches zero or more whole path segments (`**/*.txt` matches at any depth). Folder-only; not available with `--json`, which has its own `jq`-based filtering idiom. See [ADR 0002](docs/adr/0002-glob-matches-path-segments-not-across-slash.md).
 
 ## Example dialogue
 

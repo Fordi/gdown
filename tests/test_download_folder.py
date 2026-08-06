@@ -79,6 +79,17 @@ def test_root_folder_name_path_traversal_is_sanitized(tmp_path: Path) -> None:
         ("sub/a.txt", "*", False),
         ("deep/sub/a.txt", "sub/*.txt", False),
         ("a.txt", "a.txt", True),
+        # globstar ('**' matches zero or more whole path segments)
+        ("a.txt", "**/*.txt", True),
+        ("sub/a.txt", "**/*.txt", True),
+        ("deep/sub/a.txt", "**/*.txt", True),
+        ("a.jpg", "**/*.txt", False),
+        ("sub/a.txt", "**", True),
+        ("deep/sub/a.txt", "**", True),
+        ("album/x/y/readme.txt", "album/**/readme.txt", True),
+        ("album/readme.txt", "album/**/readme.txt", True),
+        ("album2/readme.txt", "album/**/readme.txt", False),
+        ("a/b/x", "a/**/c", False),
     ],
 )
 def test_path_matches_glob(path: str, pattern: str, expected: bool) -> None:
@@ -155,6 +166,26 @@ def test_path_glob_matches_nested_paths(tmp_path: Path) -> None:
 
     paths = sorted(file.path.replace(osp.sep, "/") for file in files)
     assert paths == ["album/readme.txt"]
+
+
+def test_path_glob_globstar_matches_any_depth(tmp_path: Path) -> None:
+    root = _make_mixed_folder_root()
+
+    with unittest.mock.patch.object(
+        sys.modules["gdown.download_folder"],
+        "_download_and_parse_google_drive_link",
+        return_value=root,
+    ):
+        files = download_folder(
+            url="https://drive.google.com/drive/folders/dummy",
+            output=str(tmp_path) + osp.sep,
+            skip_download=True,
+            quiet=True,
+            path_glob="**/*.txt",
+        )
+
+    paths = sorted(file.path.replace(osp.sep, "/") for file in files)
+    assert paths == ["album/readme.txt", "notes.txt"]
 
 
 def test_path_glob_none_downloads_everything(tmp_path: Path) -> None:

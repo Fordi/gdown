@@ -110,8 +110,10 @@ def main() -> None:
             "only download folder entries whose path (e.g. 'sub/dir/file.txt') "
             "matches this glob pattern. '*' matches within one path segment "
             "and never crosses '/' (e.g. '*.txt' matches 'a.txt' but not "
-            "'sub/a.txt'; use 'sub/*.txt' for that). Requires --folder; "
-            "cannot be combined with --json."
+            "'sub/a.txt'; use 'sub/*.txt' for that). A '**' segment matches "
+            "zero or more path segments (e.g. '**/*.txt' matches '.txt' "
+            "files at any depth). Requires --folder; cannot be combined "
+            "with --json."
         ),
     )
     parser.add_argument(

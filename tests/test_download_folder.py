@@ -1,3 +1,4 @@
+import logging
 import os.path as osp
 import sys
 import tempfile
@@ -6,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from gdown.download_folder import _download_and_parse_google_drive_link
 from gdown.download_folder import _GoogleDriveFile
 from gdown.download_folder import _parse_embedded_folder_view
 from gdown.download_folder import _path_matches_glob
@@ -309,6 +311,61 @@ def test_parse_embedded_folder_view_malformed_html() -> None:
 
     with pytest.raises(DownloadError, match="page structure may have changed"):
         _parse_embedded_folder_view(sess=mock_sess, folder_id="test")
+
+
+def _redirecting_response() -> unittest.mock.Mock:
+    response = unittest.mock.Mock()
+    response.status_code = 200
+    response.url = "https://drive.google.com/drive/folders/dummy"
+    response.history = []
+    response.headers = {"Content-Type": "text/html; charset=utf-8"}
+    response.text = "<html><head><title>Redirecting...</title></head><body/></html>"
+    return response
+
+
+def test_redirecting_folder_warns(caplog: pytest.LogCaptureFixture) -> None:
+    mock_sess = unittest.mock.Mock()
+    mock_sess.get.return_value = _redirecting_response()
+
+    with caplog.at_level(logging.WARNING, logger="gdown"):
+        gdrive_file = _download_and_parse_google_drive_link(
+            sess=mock_sess, folder_id="dummy", quiet=True
+        )
+
+    assert gdrive_file.name == "Redirecting..."
+    assert gdrive_file.children == []
+    assert any(
+        "resolved to a 'Redirecting...' page" in record.message
+        for record in caplog.records
+    )
+
+
+def test_parse_embedded_folder_view_debug_logging_does_not_crash(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    html_file = osp.join(here, "data/embedded-folder-view-sample.html")
+    with open(html_file) as f:
+        content = f.read()
+
+    mock_response = unittest.mock.Mock()
+    mock_response.status_code = 200
+    mock_response.url = "https://drive.google.com/embeddedfolderview?id=test"
+    mock_response.history = []
+    mock_response.headers = {"Content-Type": "text/html; charset=utf-8"}
+    mock_response.text = content
+
+    mock_sess = unittest.mock.Mock()
+    mock_sess.get.return_value = mock_response
+
+    with caplog.at_level(logging.DEBUG, logger="gdown"):
+        folder_name, children = _parse_embedded_folder_view(
+            sess=mock_sess, folder_id="test_folder_id"
+        )
+
+    assert folder_name == "files_100"
+    assert len(children) == 4
+    assert any("Requesting folder view" in r.message for r in caplog.records)
+    assert any("yielded 4 child" in r.message for r in caplog.records)
 
 
 @pytest.mark.network

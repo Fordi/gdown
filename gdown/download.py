@@ -2,6 +2,7 @@ import collections
 import contextlib
 import datetime
 import email.utils
+import logging
 import os
 import os.path as osp
 import re
@@ -23,6 +24,8 @@ import tqdm
 from .exceptions import DownloadError
 from .exceptions import FileURLRetrievalError
 from .parse_url import parse_url
+
+logger = logging.getLogger(__name__)
 
 CHUNK_SIZE = 512 * 1024  # 512KB
 home = osp.expanduser("~")
@@ -248,6 +251,15 @@ def download(
 
     while True:
         res = sess.get(url, stream=True, verify=verify)
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug(
+                "Fetched %s: status=%s final_url=%s redirects=%s content_type=%s",
+                url,
+                res.status_code,
+                res.url,
+                [r.url for r in res.history],
+                res.headers.get("Content-Type"),
+            )
 
         if not (gdrive_file_id and is_gdrive_download_link):
             break

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import collections
 import fnmatch
+import logging
 import os
 import os.path as osp
 import re
@@ -16,6 +17,8 @@ from .download import _get_session
 from .download import _sanitize_filename
 from .download import download
 from .exceptions import DownloadError
+
+logger = logging.getLogger(__name__)
 
 GoogleDriveFolderListing = collections.namedtuple(
     "GoogleDriveFolderListing", ("name", "files")
@@ -260,7 +263,17 @@ def _parse_embedded_folder_view(
 ) -> tuple[str, list[tuple[str, str, str]]]:
     params = urllib.parse.urlencode({"id": folder_id})
     url = f"https://drive.google.com/embeddedfolderview?{params}"
+    if logger.isEnabledFor(logging.DEBUG):
+        logger.debug("Requesting folder view: folder_id=%s url=%s", folder_id, url)
     res = sess.get(url, verify=verify)
+    if logger.isEnabledFor(logging.DEBUG):
+        logger.debug(
+            "Folder view response: status=%s final_url=%s redirects=%s content_type=%s",
+            res.status_code,
+            res.url,
+            [r.url for r in res.history],
+            res.headers.get("Content-Type"),
+        )
     if res.status_code != 200:
         raise DownloadError(
             f"Failed to retrieve folder contents for folder ID: {folder_id} "
@@ -273,14 +286,22 @@ def _parse_embedded_folder_view(
     soup = bs4.BeautifulSoup(res.text, features="html.parser")
 
     if soup.title is None or soup.title.string is None:
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug(
+                "Folder view response body (no <title>), first 2000 chars:\n%s",
+                res.text[:2000],
+            )
         raise DownloadError(
             f"Failed to parse folder contents for folder ID: {folder_id}. "
             "The page structure may have changed.",
         )
     folder_name = soup.title.string
+    if logger.isEnabledFor(logging.DEBUG):
+        logger.debug("Parsed folder view <title>: %r", folder_name)
 
+    a_tags = soup.find_all(name="a")
     children: list[tuple[str, str, str]] = []
-    for a_tag in soup.find_all(name="a"):
+    for a_tag in a_tags:
         href = a_tag.get("href", "")
         if not isinstance(href, str):
             continue
@@ -316,6 +337,22 @@ def _parse_embedded_folder_view(
             children.append((child_folder_id, child_name, _GoogleDriveFile.TYPE_FOLDER))
             continue
 
+    if logger.isEnabledFor(logging.DEBUG):
+        logger.debug(
+            "Folder view %s (%r) yielded %d child link(s) out of %d <a> tag(s)",
+            folder_id,
+            folder_name,
+            len(children),
+            len(a_tags),
+        )
+        if not children:
+            logger.debug(
+                "No children parsed for folder %s; response body, "
+                "first 2000 chars:\n%s",
+                folder_id,
+                res.text[:2000],
+            )
+
     return (folder_name, children)
 
 
@@ -325,9 +362,19 @@ def _download_and_parse_google_drive_link(
     quiet: bool = False,
     verify: bool | str = True,
 ) -> _GoogleDriveFile:
+    logger.debug("Parsing folder %s", folder_id)
     folder_name, children = _parse_embedded_folder_view(
         sess=sess, folder_id=folder_id, verify=verify
     )
+    if folder_name.strip().lower() in ("redirecting...", "redirecting"):
+        logger.warning(
+            "Folder %s resolved to a '%s' page instead of real folder contents; "
+            "this usually means Drive served an interstitial/redirect page "
+            "(rate limiting, permissions, or a stale link) instead of the "
+            "folder view. Re-run with -v/--verbose to see the raw response.",
+            folder_id,
+            folder_name,
+        )
 
     gdrive_file = _GoogleDriveFile(
         id=folder_id,

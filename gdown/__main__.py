@@ -1,5 +1,6 @@
 import argparse
 import json
+import logging
 import os.path
 import re
 import sys
@@ -75,6 +76,17 @@ def main() -> None:
         "--quiet",
         action="store_true",
         help="suppress logging except errors",
+    )
+    parser.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help=(
+            "emit debug information to stderr: request URLs, response status "
+            "codes, redirect chains, and parsed page titles. Useful for "
+            "diagnosing folder downloads that produce unexpected results "
+            "(e.g. an empty 'Redirecting...' folder)."
+        ),
     )
     parser.add_argument(
         "--proxy",
@@ -163,6 +175,17 @@ def main() -> None:
     )
 
     args = parser.parse_args()
+
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+    gdown_logger = logging.getLogger("gdown")
+    gdown_logger.addHandler(handler)
+    if args.verbose:
+        gdown_logger.setLevel(logging.DEBUG)
+    elif args.quiet:
+        gdown_logger.setLevel(logging.ERROR)
+    else:
+        gdown_logger.setLevel(logging.WARNING)
 
     if args.auto and args.folder:
         parser.error("--auto cannot be combined with --folder")

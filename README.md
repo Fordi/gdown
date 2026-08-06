@@ -157,6 +157,11 @@ gdown https://drive.google.com/uc?id=1l_5RK28JRL19wpT22B-DY9We3TVXnnQQ --no-cook
 
 # Use a custom User-Agent
 gdown https://drive.google.com/uc?id=1l_5RK28JRL19wpT22B-DY9We3TVXnnQQ --user-agent "MyApp/1.0"
+
+# Emit debug info (request URLs, status codes, redirect chains, parsed
+# titles) to stderr -- useful if a --folder download comes back empty or
+# named "Redirecting..."
+gdown https://drive.google.com/drive/folders/15uNXeRBIhVvZJIhL4yTw4IsStMhUaaxl --folder -v
 ```
 
 #### Pipe to stdout

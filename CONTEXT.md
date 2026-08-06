@@ -24,6 +24,9 @@ The probe result returned by `download_folder(skip_download=True)`: `(name, file
 **`-g`/`--glob`**:
 Filters which folder entries `--folder` actually downloads, matched against `path`. Segment-wise: `*` matches within one path segment and never crosses `/`, so a plain pattern needs the same number of segments as `path` (`*.txt` matches root-level files only; `sub/*.txt` matches one level down). A `**` segment matches zero or more whole path segments (`**/*.txt` matches at any depth). Folder-only; not available with `--json`, which has its own `jq`-based filtering idiom. See [ADR 0002](docs/adr/0002-glob-matches-path-segments-not-across-slash.md).
 
+**`-v`/`--verbose`**:
+Enables `DEBUG`-level logging on the `gdown` logger, emitted to stderr with a `LEVEL logger.name: message` prefix. Independent of `-q`/`--quiet` (which only gates the legacy `print`-based progress/status lines): `-v` always shows debug+ output regardless of `-q`; without `-v`, the `gdown` logger defaults to `WARNING` (or `ERROR` under `-q`). Debug log calls that construct expensive or fragile arguments (response bodies, redirect-history lists) are guarded with `logger.isEnabledFor(logging.DEBUG)` so they never evaluate — and never risk breaking on a loosely-mocked `requests.Response` in tests — unless verbose logging is actually on. See [ADR 0003](docs/adr/0003-verbose-uses-stdlib-logging-not-print.md).
+
 ## Example dialogue
 
 > **Dev:** For a single-file `--json`, what's `path`?

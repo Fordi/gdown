@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 import os
 import pathlib
 import subprocess
@@ -725,6 +726,115 @@ def test_glob_flag_filters_downloaded_files(
 
     downloaded_urls = [call.kwargs["url"] for call in mock_download.call_args_list]
     assert downloaded_urls == ["https://drive.google.com/uc?id=txt_id"]
+
+
+def test_verbose_flag_emits_debug_logging(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "gdown",
+            "https://drive.google.com/drive/folders/dummy",
+            "--folder",
+            "--json",
+            "-v",
+        ],
+    )
+    gdown_logger = logging.getLogger("gdown")
+    original_handlers = list(gdown_logger.handlers)
+    original_level = gdown_logger.level
+    try:
+        with unittest.mock.patch.object(
+            sys.modules["gdown.download_folder"],
+            "_parse_embedded_folder_view",
+            return_value=(
+                "myfolder",
+                [("child_id", "track.mp3", "application/octet-stream")],
+            ),
+        ):
+            main()
+    finally:
+        gdown_logger.handlers = original_handlers
+        gdown_logger.setLevel(original_level)
+
+    captured = capsys.readouterr()
+    assert "DEBUG gdown.download_folder: Parsing folder dummy" in captured.err
+
+
+def test_without_verbose_flag_no_debug_logging(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _GoogleDriveFile(
+        id="root_id",
+        name="myfolder",
+        type=_GoogleDriveFile.TYPE_FOLDER,
+        children=[
+            _GoogleDriveFile(
+                id="child_id",
+                name="track.mp3",
+                type="application/octet-stream",
+            ),
+        ],
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "gdown",
+            "https://drive.google.com/drive/folders/dummy",
+            "--folder",
+            "--json",
+        ],
+    )
+    gdown_logger = logging.getLogger("gdown")
+    original_handlers = list(gdown_logger.handlers)
+    original_level = gdown_logger.level
+    try:
+        with unittest.mock.patch.object(
+            sys.modules["gdown.download_folder"],
+            "_download_and_parse_google_drive_link",
+            return_value=root,
+        ):
+            main()
+    finally:
+        gdown_logger.handlers = original_handlers
+        gdown_logger.setLevel(original_level)
+
+    captured = capsys.readouterr()
+    assert "DEBUG" not in captured.err
+
+
+def test_redirecting_folder_warning_reaches_stderr(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "gdown",
+            "https://drive.google.com/drive/folders/dummy",
+            "--folder",
+            "--json",
+        ],
+    )
+    gdown_logger = logging.getLogger("gdown")
+    original_handlers = list(gdown_logger.handlers)
+    original_level = gdown_logger.level
+    try:
+        with unittest.mock.patch.object(
+            sys.modules["gdown.download_folder"],
+            "_parse_embedded_folder_view",
+            return_value=("Redirecting...", []),
+        ):
+            main()
+    finally:
+        gdown_logger.handlers = original_handlers
+        gdown_logger.setLevel(original_level)
+
+    captured = capsys.readouterr()
+    assert "resolved to a 'Redirecting...' page" in captured.err
 
 
 def _fake_session_returning(headers: dict[str, str]) -> unittest.mock.Mock:

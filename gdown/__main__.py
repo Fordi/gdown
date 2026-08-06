@@ -104,6 +104,17 @@ def main() -> None:
         help="download entire folder instead of a single file",
     )
     parser.add_argument(
+        "-g",
+        "--glob",
+        help=(
+            "only download folder entries whose path (e.g. 'sub/dir/file.txt') "
+            "matches this glob pattern. '*' matches within one path segment "
+            "and never crosses '/' (e.g. '*.txt' matches 'a.txt' but not "
+            "'sub/a.txt'; use 'sub/*.txt' for that). Requires --folder; "
+            "cannot be combined with --json."
+        ),
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         help=(
@@ -127,6 +138,12 @@ def main() -> None:
 
     if args.json and args.output is not None:
         parser.error("--json cannot be combined with -O/--output")
+
+    if args.glob is not None and not args.folder:
+        parser.error("-g/--glob requires --folder")
+
+    if args.glob is not None and args.json:
+        parser.error("-g/--glob cannot be combined with --json")
 
     if args.json and not args.quiet:
         print(
@@ -161,6 +178,7 @@ def main() -> None:
                 user_agent=args.user_agent,
                 resume=args.continue_,
                 skip_download=args.json,
+                path_glob=args.glob,
             )
         else:
             result = download(

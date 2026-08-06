@@ -8,6 +8,7 @@ import pytest
 
 from gdown.download_folder import _GoogleDriveFile
 from gdown.download_folder import _parse_embedded_folder_view
+from gdown.download_folder import _path_matches_glob
 from gdown.download_folder import download_folder
 from gdown.exceptions import DownloadError
 
@@ -65,6 +66,113 @@ def test_root_folder_name_path_traversal_is_sanitized(tmp_path: Path) -> None:
         assert not isinstance(file, str)
         resolved = osp.realpath(file.local_path)
         assert resolved.startswith(osp.realpath(output_dir))
+
+
+@pytest.mark.parametrize(
+    "path, pattern, expected",
+    [
+        ("a.txt", "*.txt", True),
+        ("a.jpg", "*.txt", False),
+        ("sub/a.txt", "*.txt", False),
+        ("sub/a.txt", "sub/*.txt", True),
+        ("sub/a.txt", "sub/*", True),
+        ("sub/a.txt", "*", False),
+        ("deep/sub/a.txt", "sub/*.txt", False),
+        ("a.txt", "a.txt", True),
+    ],
+)
+def test_path_matches_glob(path: str, pattern: str, expected: bool) -> None:
+    assert _path_matches_glob(path, pattern) == expected
+
+
+def _make_mixed_folder_root() -> _GoogleDriveFile:
+    return _GoogleDriveFile(
+        id="root_id",
+        name="folder",
+        type=_GoogleDriveFile.TYPE_FOLDER,
+        children=[
+            _GoogleDriveFile(
+                id="txt_id",
+                name="notes.txt",
+                type="text/plain",
+            ),
+            _GoogleDriveFile(
+                id="jpg_id",
+                name="photo.jpg",
+                type="image/jpeg",
+            ),
+            _GoogleDriveFile(
+                id="sub_id",
+                name="album",
+                type=_GoogleDriveFile.TYPE_FOLDER,
+                children=[
+                    _GoogleDriveFile(
+                        id="nested_txt_id",
+                        name="readme.txt",
+                        type="text/plain",
+                    ),
+                ],
+            ),
+        ],
+    )
+
+
+def test_path_glob_filters_matching_files_only(tmp_path: Path) -> None:
+    root = _make_mixed_folder_root()
+
+    with unittest.mock.patch.object(
+        sys.modules["gdown.download_folder"],
+        "_download_and_parse_google_drive_link",
+        return_value=root,
+    ):
+        files = download_folder(
+            url="https://drive.google.com/drive/folders/dummy",
+            output=str(tmp_path) + osp.sep,
+            skip_download=True,
+            quiet=True,
+            path_glob="*.txt",
+        )
+
+    paths = sorted(file.path for file in files)
+    assert paths == ["notes.txt"]
+
+
+def test_path_glob_matches_nested_paths(tmp_path: Path) -> None:
+    root = _make_mixed_folder_root()
+
+    with unittest.mock.patch.object(
+        sys.modules["gdown.download_folder"],
+        "_download_and_parse_google_drive_link",
+        return_value=root,
+    ):
+        files = download_folder(
+            url="https://drive.google.com/drive/folders/dummy",
+            output=str(tmp_path) + osp.sep,
+            skip_download=True,
+            quiet=True,
+            path_glob="album/*",
+        )
+
+    paths = sorted(file.path.replace(osp.sep, "/") for file in files)
+    assert paths == ["album/readme.txt"]
+
+
+def test_path_glob_none_downloads_everything(tmp_path: Path) -> None:
+    root = _make_mixed_folder_root()
+
+    with unittest.mock.patch.object(
+        sys.modules["gdown.download_folder"],
+        "_download_and_parse_google_drive_link",
+        return_value=root,
+    ):
+        files = download_folder(
+            url="https://drive.google.com/drive/folders/dummy",
+            output=str(tmp_path) + osp.sep,
+            skip_download=True,
+            quiet=True,
+        )
+
+    assert len(files) == 3
 
 
 def test_download_folder_propagates_download_error(tmp_path: Path) -> None:

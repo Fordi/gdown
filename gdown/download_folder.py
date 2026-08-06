@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import fnmatch
 import os
 import os.path as osp
 import re
@@ -14,6 +15,18 @@ from .download import _get_session
 from .download import _sanitize_filename
 from .download import download
 from .exceptions import DownloadError
+
+
+def _path_matches_glob(path: str, pattern: str) -> bool:
+    """Segment-wise fnmatch: '*' matches within a path segment, not across '/'."""
+    path_parts = path.split("/")
+    pattern_parts = pattern.split("/")
+    if len(path_parts) != len(pattern_parts):
+        return False
+    return all(
+        fnmatch.fnmatch(path_part, pattern_part)
+        for path_part, pattern_part in zip(path_parts, pattern_parts)
+    )
 
 
 class _GoogleDriveFile:
@@ -64,6 +77,7 @@ def download_folder(
     user_agent: str | None = None,
     skip_download: bool = False,
     resume: bool = False,
+    path_glob: str | None = None,
 ) -> list[str] | list[GoogleDriveFileToDownload]:
     """Downloads entire folder from URL.
 
@@ -99,6 +113,15 @@ def download_folder(
         Completed output files will be skipped.
         Partial tempfiles will be reused, if the transfer is incomplete.
         Default is False.
+    path_glob:
+        If given, only download files whose path (relative to the folder
+        root, as in a Listing entry, e.g. 'sub/dir/file.txt') matches this
+        glob pattern. Matching is segment-wise: '*' matches within a path
+        segment and never crosses '/', and the pattern must have the same
+        number of segments as the path (e.g. '*.txt' matches 'a.txt' but not
+        'sub/a.txt'; use 'sub/*.txt' for that). Directory structure is still
+        created for all subfolders regardless of match. Defaults to None
+        (download everything).
 
     Returns
     -------
@@ -170,6 +193,11 @@ def download_folder(
         if id is None:  # folder
             if not skip_download and not osp.exists(local_path):
                 os.makedirs(local_path)
+            continue
+
+        if path_glob is not None and not _path_matches_glob(
+            path.replace(osp.sep, "/"), path_glob
+        ):
             continue
 
         if skip_download:

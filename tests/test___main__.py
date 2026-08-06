@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import pathlib
 import subprocess
 import sys
 import tempfile
@@ -290,20 +291,96 @@ def test_json_flag_does_not_download(
     mock_download.assert_not_called()
 
 
-@pytest.mark.parametrize("output", ["out.bin", "-"])
-def test_json_flag_rejects_output(output: str) -> None:
-    cmd = [
-        sys.executable,
-        "-m",
-        "gdown",
-        "https://drive.google.com/file/d/dummy/view",
-        "--json",
-        "-O",
-        output,
+def test_json_flag_with_output_writes_file(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: pathlib.Path,
+) -> None:
+    root = _GoogleDriveFile(
+        id="root_id",
+        name="myfolder",
+        type=_GoogleDriveFile.TYPE_FOLDER,
+        children=[
+            _GoogleDriveFile(
+                id="child_id",
+                name="track.mp3",
+                type="application/octet-stream",
+            ),
+        ],
+    )
+    out_file = tmp_path / "out.json"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "gdown",
+            "https://drive.google.com/drive/folders/dummy",
+            "--folder",
+            "--json",
+            "-O",
+            str(out_file),
+        ],
+    )
+    with unittest.mock.patch.object(
+        sys.modules["gdown.download_folder"],
+        "_download_and_parse_google_drive_link",
+        return_value=root,
+    ):
+        main()
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    entries = json.loads(out_file.read_text())
+    assert entries == [
+        {
+            "url": "https://drive.google.com/uc?id=child_id",
+            "path": "track.mp3",
+        }
     ]
-    result = subprocess.run(cmd, capture_output=True, text=True, check=False)
-    assert result.returncode != 0
-    assert "--json cannot be combined with -O/--output" in result.stderr
+
+
+def test_json_flag_with_output_dash_writes_stdout(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _GoogleDriveFile(
+        id="root_id",
+        name="myfolder",
+        type=_GoogleDriveFile.TYPE_FOLDER,
+        children=[
+            _GoogleDriveFile(
+                id="child_id",
+                name="track.mp3",
+                type="application/octet-stream",
+            ),
+        ],
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "gdown",
+            "https://drive.google.com/drive/folders/dummy",
+            "--folder",
+            "--json",
+            "-O",
+            "-",
+        ],
+    )
+    with unittest.mock.patch.object(
+        sys.modules["gdown.download_folder"],
+        "_download_and_parse_google_drive_link",
+        return_value=root,
+    ):
+        main()
+
+    captured = capsys.readouterr()
+    entries = json.loads(captured.out)
+    assert entries == [
+        {
+            "url": "https://drive.google.com/uc?id=child_id",
+            "path": "track.mp3",
+        }
+    ]
 
 
 def _fake_session_returning(headers: dict[str, str]) -> unittest.mock.Mock:

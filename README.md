@@ -83,6 +83,12 @@ filename=$(gdown "$url" --json | jq -r '.[0].path')
 gdown "$url" -O "my_name.${filename##*.}"
 ```
 
+Pass `-O`/`--output` alongside `--json` to write the JSON to a file instead of stdout:
+
+```bash
+gdown https://drive.google.com/uc?id=0B9P1L--7Wd2vU3VUVlFnbTgtS2c --json -O listing.json
+```
+
 #### Folders
 
 ```bash

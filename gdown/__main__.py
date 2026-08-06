@@ -6,6 +6,7 @@ import sys
 import textwrap
 from collections.abc import Sequence
 from typing import Any
+from typing import BinaryIO
 
 import requests
 
@@ -107,10 +108,10 @@ def main() -> None:
         "--json",
         action="store_true",
         help=(
-            "(beta) list file or folder contents as a JSON array on stdout "
-            "instead of downloading. Each entry is an object with 'url' and "
-            "'path'. The output format may change in a future release. "
-            "Cannot be combined with -O/--output."
+            "(beta) list file or folder contents as a JSON array instead of "
+            "downloading, printed to stdout or written to -O/--output if given. "
+            "Each entry is an object with 'url' and 'path'. The output format "
+            "may change in a future release."
         ),
     )
     parser.add_argument(
@@ -125,9 +126,6 @@ def main() -> None:
 
     args = parser.parse_args()
 
-    if args.json and args.output is not None:
-        parser.error("--json cannot be combined with -O/--output")
-
     if args.json and not args.quiet:
         print(
             "warning: `--json` is in beta and its output format may change in a "
@@ -135,8 +133,15 @@ def main() -> None:
             file=sys.stderr,
         )
 
+    json_output: str | BinaryIO | None = None
+    if args.json:
+        json_output = args.output
+        args.output = None
+
     if args.output == "-":
         args.output = sys.stdout.buffer
+    if json_output == "-":
+        json_output = sys.stdout.buffer
 
     if re.match("^https?://.*", args.url_or_id):
         url = args.url_or_id
@@ -189,7 +194,15 @@ def main() -> None:
                         "path": file.path.replace(os.sep, "/"),
                     }
                 )
-            print(json.dumps(entries, ensure_ascii=False, indent=2))
+            text = json.dumps(entries, ensure_ascii=False, indent=2)
+            if json_output is None:
+                print(text)
+            elif isinstance(json_output, str):
+                with open(json_output, "w", encoding="utf-8") as f:
+                    f.write(text)
+                    f.write("\n")
+            else:
+                json_output.write((text + "\n").encode("utf-8"))
     except DownloadError as e:
         print(e, file=sys.stderr)
         sys.exit(1)

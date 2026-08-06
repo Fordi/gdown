@@ -101,13 +101,20 @@ gdown https://drive.google.com/drive/folders/15uNXeRBIhVvZJIhL4yTw4IsStMhUaaxl -
 # List folder contents as a JSON array (each entry has url and path)
 gdown https://drive.google.com/drive/folders/15uNXeRBIhVvZJIhL4yTw4IsStMhUaaxl --folder --json
 
-# Filter by path and download matches
+# Only download entries matching a glob (also -g'*.txt'); '*' never crosses '/'
+gdown https://drive.google.com/drive/folders/15uNXeRBIhVvZJIhL4yTw4IsStMhUaaxl --folder --glob '*.txt'
+
+# '**' matches zero or more path segments, so this matches .txt files at any depth
+gdown https://drive.google.com/drive/folders/15uNXeRBIhVvZJIhL4yTw4IsStMhUaaxl --folder --glob '**/*.txt'
+
+# Advanced filter by path and download matches using JSON
 gdown https://drive.google.com/drive/folders/15uNXeRBIhVvZJIhL4yTw4IsStMhUaaxl --folder --json \
   | jq -r '.[] | select(.path | test("shad")) | .url' \
   | xargs -n1 gdown
 
 # Include the folder's own name by wrapping the listing: {name, files}
 gdown https://drive.google.com/drive/folders/15uNXeRBIhVvZJIhL4yTw4IsStMhUaaxl --folder --json --parent
+
 ```
 
 `--auto` treats a `/drive/folders/` URL as a folder; anything else (a bare ID,

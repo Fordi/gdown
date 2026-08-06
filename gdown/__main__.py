@@ -120,6 +120,20 @@ def main() -> None:
         ),
     )
     parser.add_argument(
+        "-g",
+        "--glob",
+        help=(
+            "only download folder entries whose path (e.g. 'sub/dir/file.txt') "
+            "matches this glob pattern. '*' matches within one path segment "
+            "and never crosses '/' (e.g. '*.txt' matches 'a.txt' but not "
+            "'sub/a.txt'; use 'sub/*.txt' for that). A '**' segment matches "
+            "zero or more path segments (e.g. '**/*.txt' matches '.txt' "
+            "files at any depth). Requires --folder or --auto (unused if "
+            "--auto resolves to a single file); cannot be combined with "
+            "--json."
+        ),
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         help=(
@@ -155,6 +169,12 @@ def main() -> None:
 
     if args.parent and not (args.json and args.folder):
         parser.error("--parent requires --json and --folder")
+
+    if args.glob is not None and not (args.folder or args.auto):
+        parser.error("-g/--glob requires --folder or --auto")
+
+    if args.glob is not None and args.json:
+        parser.error("-g/--glob cannot be combined with --json")
 
     if args.json and not args.quiet:
         print(
@@ -199,6 +219,7 @@ def main() -> None:
             user_agent=args.user_agent,
             resume=args.continue_,
             skip_download=args.json,
+            path_glob=args.glob,
         )
 
     try:

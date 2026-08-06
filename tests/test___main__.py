@@ -562,6 +562,62 @@ def test_auto_flag_falls_back_to_folder_when_file_retrieval_fails(
     ]
 
 
+def test_auto_flag_glob_filters_after_fallback_to_folder(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    root = _GoogleDriveFile(
+        id="root_id",
+        name="myfolder",
+        type=_GoogleDriveFile.TYPE_FOLDER,
+        children=[
+            _GoogleDriveFile(
+                id="txt_id",
+                name="notes.txt",
+                type="text/plain",
+            ),
+            _GoogleDriveFile(
+                id="jpg_id",
+                name="photo.jpg",
+                type="image/jpeg",
+            ),
+        ],
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "gdown",
+            "https://drive.google.com/file/d/dummy/view",
+            "--auto",
+            "-g*.txt",
+            "-O",
+            str(tmp_path) + os.sep,
+            "-q",
+        ],
+    )
+    with (
+        unittest.mock.patch.object(
+            sys.modules["gdown.__main__"],
+            "download",
+            side_effect=FileURLRetrievalError("not a downloadable file"),
+        ),
+        unittest.mock.patch.object(
+            sys.modules["gdown.download_folder"],
+            "_download_and_parse_google_drive_link",
+            return_value=root,
+        ),
+        unittest.mock.patch.object(
+            sys.modules["gdown.download_folder"],
+            "download",
+            side_effect=lambda **kwargs: kwargs["output"],
+        ) as mock_download,
+    ):
+        main()
+
+    downloaded_urls = [call.kwargs["url"] for call in mock_download.call_args_list]
+    assert downloaded_urls == ["https://drive.google.com/uc?id=txt_id"]
+
+
 def test_without_auto_flag_file_retrieval_error_is_not_retried_as_folder(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -588,6 +644,87 @@ def test_without_auto_flag_file_retrieval_error_is_not_retried_as_folder(
         main()
 
     mock_download_folder.assert_not_called()
+
+
+def test_glob_flag_requires_folder_or_auto() -> None:
+    cmd = [
+        sys.executable,
+        "-m",
+        "gdown",
+        "https://drive.google.com/file/d/dummy/view",
+        "-g",
+        "*.txt",
+    ]
+    result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    assert result.returncode != 0
+    assert "-g/--glob requires --folder or --auto" in result.stderr
+
+
+def test_glob_flag_rejects_json() -> None:
+    cmd = [
+        sys.executable,
+        "-m",
+        "gdown",
+        "https://drive.google.com/drive/folders/dummy",
+        "--folder",
+        "--json",
+        "-g",
+        "*.txt",
+    ]
+    result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    assert result.returncode != 0
+    assert "-g/--glob cannot be combined with --json" in result.stderr
+
+
+def test_glob_flag_filters_downloaded_files(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    root = _GoogleDriveFile(
+        id="root_id",
+        name="myfolder",
+        type=_GoogleDriveFile.TYPE_FOLDER,
+        children=[
+            _GoogleDriveFile(
+                id="txt_id",
+                name="notes.txt",
+                type="text/plain",
+            ),
+            _GoogleDriveFile(
+                id="jpg_id",
+                name="photo.jpg",
+                type="image/jpeg",
+            ),
+        ],
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "gdown",
+            "https://drive.google.com/drive/folders/dummy",
+            "--folder",
+            "-O",
+            str(tmp_path) + os.sep,
+            "-g*.txt",
+            "-q",
+        ],
+    )
+    with (
+        unittest.mock.patch.object(
+            sys.modules["gdown.download_folder"],
+            "_download_and_parse_google_drive_link",
+            return_value=root,
+        ),
+        unittest.mock.patch.object(
+            sys.modules["gdown.download_folder"],
+            "download",
+            side_effect=lambda **kwargs: kwargs["output"],
+        ) as mock_download,
+    ):
+        main()
+
+    downloaded_urls = [call.kwargs["url"] for call in mock_download.call_args_list]
+    assert downloaded_urls == ["https://drive.google.com/uc?id=txt_id"]
 
 
 def _fake_session_returning(headers: dict[str, str]) -> unittest.mock.Mock:

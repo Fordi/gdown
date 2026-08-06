@@ -21,6 +21,9 @@ The probe result returned by both downloaders under `skip_download=True`: `(id, 
 **GoogleDriveFolderListing**:
 The probe result returned by `download_folder(skip_download=True)`: `(name, files)`, where `name` is the folder's Drive filename and `files` is the list of `GoogleDriveFileToDownload` entries. `--json --parent` serializes it as `{"name", "files"}` instead of the bare `files` array. See [ADR 0002](docs/adr/0002-json-parent-wraps-folder-listing-with-name.md).
 
+**`-g`/`--glob`**:
+Filters which folder entries `--folder` actually downloads, matched against `path`. Segment-wise: `*` matches within one path segment and never crosses `/`, so a plain pattern needs the same number of segments as `path` (`*.txt` matches root-level files only; `sub/*.txt` matches one level down). A `**` segment matches zero or more whole path segments (`**/*.txt` matches at any depth). Folder-only; not available with `--json`, which has its own `jq`-based filtering idiom. See [ADR 0002](docs/adr/0002-glob-matches-path-segments-not-across-slash.md).
+
 ## Example dialogue
 
 > **Dev:** For a single-file `--json`, what's `path`?

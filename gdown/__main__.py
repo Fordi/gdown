@@ -12,6 +12,7 @@ import requests
 from . import __version__
 from .download import GoogleDriveFileToDownload
 from .download import download
+from .download_folder import GoogleDriveFolderListing
 from .download_folder import download_folder
 from .exceptions import DownloadError
 
@@ -114,6 +115,15 @@ def main() -> None:
         ),
     )
     parser.add_argument(
+        "--parent",
+        action="store_true",
+        help=(
+            "wrap --json --folder output as an object "
+            "{'name': <folder name>, 'files': [{'url', 'path'}, ...]} "
+            "instead of a bare array. Requires --json and --folder."
+        ),
+    )
+    parser.add_argument(
         "--format",
         help="Format of Google Docs, Spreadsheets and Slides. "
         "Default is Google Docs: 'docx', Spreadsheet: 'xlsx', Slides: 'pptx'.",
@@ -127,6 +137,9 @@ def main() -> None:
 
     if args.json and args.output is not None:
         parser.error("--json cannot be combined with -O/--output")
+
+    if args.parent and not (args.json and args.folder):
+        parser.error("--parent requires --json and --folder")
 
     if args.json and not args.quiet:
         print(
@@ -179,7 +192,13 @@ def main() -> None:
             )
 
         if args.json:
-            files = result if args.folder else [result]
+            if args.folder:
+                assert isinstance(result, GoogleDriveFolderListing)
+                folder_name = result.name
+                files = result.files
+            else:
+                folder_name = None
+                files = [result]
             entries = []
             for file in files:
                 assert isinstance(file, GoogleDriveFileToDownload)
@@ -189,7 +208,12 @@ def main() -> None:
                         "path": file.path.replace(os.sep, "/"),
                     }
                 )
-            print(json.dumps(entries, ensure_ascii=False, indent=2))
+            output_obj: object
+            if args.parent:
+                output_obj = {"name": folder_name, "files": entries}
+            else:
+                output_obj = entries
+            print(json.dumps(output_obj, ensure_ascii=False, indent=2))
     except DownloadError as e:
         print(e, file=sys.stderr)
         sys.exit(1)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import collections
 import os
 import os.path as osp
 import re
@@ -14,6 +15,10 @@ from .download import _get_session
 from .download import _sanitize_filename
 from .download import download
 from .exceptions import DownloadError
+
+GoogleDriveFolderListing = collections.namedtuple(
+    "GoogleDriveFolderListing", ("name", "files")
+)
 
 
 class _GoogleDriveFile:
@@ -64,7 +69,7 @@ def download_folder(
     user_agent: str | None = None,
     skip_download: bool = False,
     resume: bool = False,
-) -> list[str] | list[GoogleDriveFileToDownload]:
+) -> list[str] | GoogleDriveFolderListing:
     """Downloads entire folder from URL.
 
     Parameters
@@ -104,8 +109,9 @@ def download_folder(
     -------
     files:
         If skip_download is False, list of local file paths downloaded.
-        If skip_download is True, list of GoogleDriveFileToDownload that contains
-        id, path, and local_path.
+        If skip_download is True, a GoogleDriveFolderListing with the folder's
+        name and a list of GoogleDriveFileToDownload that contain id, path,
+        and local_path.
 
     Raises
     ------
@@ -197,6 +203,8 @@ def download_folder(
             files.append(local_path)
     if not quiet:
         print("Download completed", file=sys.stderr)
+    if skip_download:
+        return GoogleDriveFolderListing(name=gdrive_file.name, files=files)
     return files
 
 

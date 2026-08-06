@@ -54,14 +54,14 @@ def test_root_folder_name_path_traversal_is_sanitized(tmp_path: Path) -> None:
         "_download_and_parse_google_drive_link",
         return_value=root,
     ):
-        files = download_folder(
+        listing = download_folder(
             url="https://drive.google.com/drive/folders/dummy",
             output=output_dir,
             skip_download=True,
             quiet=True,
         )
 
-    for file in files:
+    for file in listing.files:
         assert not isinstance(file, str)
         resolved = osp.realpath(file.local_path)
         assert resolved.startswith(osp.realpath(output_dir))
@@ -176,9 +176,10 @@ def test_parse_embedded_folder_view_malformed_html() -> None:
 def test_download_folder_dry_run() -> None:
     url = "https://drive.google.com/drive/folders/1KpLl_1tcK0eeehzN980zbG-3M2nhbVks"
     tmp_dir = tempfile.mkdtemp()
-    files = download_folder(url=url, output=tmp_dir, skip_download=True)
-    assert len(files) == 6
-    for file in files:
+    listing = download_folder(url=url, output=tmp_dir, skip_download=True)
+    assert isinstance(listing.name, str)
+    assert len(listing.files) == 6
+    for file in listing.files:
         assert hasattr(file, "id")
         assert hasattr(file, "path")
         assert hasattr(file, "local_path")

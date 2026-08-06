@@ -92,6 +92,9 @@ gdown https://drive.google.com/uc?id=0B9P1L--7Wd2vU3VUVlFnbTgtS2c --json -O list
 #### Folders
 
 ```bash
+# Autodetect file vs. folder instead of passing --folder yourself
+gdown https://drive.google.com/drive/folders/15uNXeRBIhVvZJIhL4yTw4IsStMhUaaxl --auto
+
 # Download an entire folder
 gdown https://drive.google.com/drive/folders/15uNXeRBIhVvZJIhL4yTw4IsStMhUaaxl -O /tmp/folder --folder
 
@@ -103,8 +106,8 @@ gdown https://drive.google.com/drive/folders/15uNXeRBIhVvZJIhL4yTw4IsStMhUaaxl -
   | jq -r '.[] | select(.path | test("shad")) | .url' \
   | xargs -n1 gdown
 
-# Autodetect file vs. folder instead of passing --folder yourself
-gdown https://drive.google.com/drive/folders/15uNXeRBIhVvZJIhL4yTw4IsStMhUaaxl --auto
+# Include the folder's own name by wrapping the listing: {name, files}
+gdown https://drive.google.com/drive/folders/15uNXeRBIhVvZJIhL4yTw4IsStMhUaaxl --folder --json --parent
 ```
 
 `--auto` treats a `/drive/folders/` URL as a folder; anything else (a bare ID,

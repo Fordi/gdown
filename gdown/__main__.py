@@ -13,6 +13,7 @@ import requests
 from . import __version__
 from .download import GoogleDriveFileToDownload
 from .download import download
+from .download_folder import GoogleDriveFolderListing
 from .download_folder import download_folder
 from .exceptions import DownloadError
 from .exceptions import FileURLRetrievalError
@@ -129,6 +130,15 @@ def main() -> None:
         ),
     )
     parser.add_argument(
+        "--parent",
+        action="store_true",
+        help=(
+            "wrap --json --folder output as an object "
+            "{'name': <folder name>, 'files': [{'url', 'path'}, ...]} "
+            "instead of a bare array. Requires --json and --folder."
+        ),
+    )
+    parser.add_argument(
         "--format",
         help="Format of Google Docs, Spreadsheets and Slides. "
         "Default is Google Docs: 'docx', Spreadsheet: 'xlsx', Slides: 'pptx'.",
@@ -142,6 +152,9 @@ def main() -> None:
 
     if args.auto and args.folder:
         parser.error("--auto cannot be combined with --folder")
+
+    if args.parent and not (args.json and args.folder):
+        parser.error("--parent requires --json and --folder")
 
     if args.json and not args.quiet:
         print(
@@ -171,7 +184,7 @@ def main() -> None:
     if args.auto and url is not None and _FOLDER_URL_RE.match(url):
         as_folder = True
 
-    def _download_as_folder() -> list[str] | list[GoogleDriveFileToDownload]:
+    def _download_as_folder() -> list[str] | GoogleDriveFolderListing:
         if not (args.output is None or isinstance(args.output, str)):
             raise ValueError("--folder does not support stdout output (-O -)")
         return download_folder(
@@ -215,7 +228,13 @@ def main() -> None:
                 result = _download_as_folder()
 
         if args.json:
-            files = result if as_folder else [result]
+            if as_folder:
+                assert isinstance(result, GoogleDriveFolderListing)
+                folder_name = result.name
+                files = result.files
+            else:
+                folder_name = None
+                files = [result]
             entries = []
             for file in files:
                 assert isinstance(file, GoogleDriveFileToDownload)
@@ -225,7 +244,12 @@ def main() -> None:
                         "path": file.path.replace(os.sep, "/"),
                     }
                 )
-            text = json.dumps(entries, ensure_ascii=False, indent=2)
+            output_obj: object
+            if args.parent:
+                output_obj = {"name": folder_name, "files": entries}
+            else:
+                output_obj = entries
+            text = json.dumps(output_obj, ensure_ascii=False, indent=2)
             if json_output is None:
                 print(text)
             elif isinstance(json_output, str):

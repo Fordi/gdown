@@ -203,6 +203,73 @@ def test_json_flag_outputs_json_array(
     ]
 
 
+def test_parent_flag_wraps_output_with_folder_name(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _GoogleDriveFile(
+        id="root_id",
+        name="myfolder",
+        type=_GoogleDriveFile.TYPE_FOLDER,
+        children=[
+            _GoogleDriveFile(
+                id="child_id",
+                name="track.mp3",
+                type="application/octet-stream",
+            ),
+        ],
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "gdown",
+            "https://drive.google.com/drive/folders/dummy",
+            "--folder",
+            "--json",
+            "--parent",
+        ],
+    )
+    with unittest.mock.patch.object(
+        sys.modules["gdown.download_folder"],
+        "_download_and_parse_google_drive_link",
+        return_value=root,
+    ):
+        main()
+
+    captured = capsys.readouterr()
+    result = json.loads(captured.out)
+    assert result == {
+        "name": "myfolder",
+        "files": [
+            {
+                "url": "https://drive.google.com/uc?id=child_id",
+                "path": "track.mp3",
+            }
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    "extra_args",
+    [
+        ["--parent"],
+        ["--parent", "--json"],
+        ["--parent", "--folder"],
+    ],
+)
+def test_parent_flag_requires_json_and_folder(extra_args: list[str]) -> None:
+    cmd = [
+        sys.executable,
+        "-m",
+        "gdown",
+        "https://drive.google.com/drive/folders/dummy",
+        *extra_args,
+    ]
+    result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    assert result.returncode != 0
+    assert "--parent requires --json and --folder" in result.stderr
+
+
 def test_json_flag_preserves_subfolder_path(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
